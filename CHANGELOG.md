@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `PipelineBuilder.build()` no longer crashes with `StopIteration` when a
+  pipeline combines an acyclic branch with a dependency cycle, and
+  `PipelineCycleError.cycle` now lists step names in forward dependency order.
 - The Orchestrators page used `Pipeline[...]` without importing it.
 
 ## [0.3.0] - 2026-08-15

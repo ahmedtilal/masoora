@@ -56,24 +56,27 @@ def topo_sort(steps: list[Step[ContextT]]) -> list[Step[ContextT]]:
                 heapq.heappush(heap, dependent)
 
     if len(order) != len(steps):
-        raise PipelineCycleError(_find_cycle(steps, deps))
+        unresolved = {idx for idx, deg in enumerate(indegree) if deg > 0}
+        raise PipelineCycleError(_find_cycle(steps, deps, unresolved))
     return order
 
 
-def _find_cycle(steps: list[Step[ContextT]], deps: list[set[int]]) -> list[str]:
+def _find_cycle(
+    steps: list[Step[ContextT]], deps: list[set[int]], unresolved: set[int]
+) -> list[str]:
     """Extract one cycle (as step names) from the unresolved subgraph."""
-    unresolved = {idx for idx, dep_set in enumerate(deps) if dep_set}
     # Follow unresolved predecessors until we revisit a node.
     path: list[int] = []
-    current = next(iter(unresolved))
+    current = min(unresolved)
     seen: dict[int, int] = {}
     while current not in seen:
         seen[current] = len(path)
         path.append(current)
-        current = next(idx for idx in deps[current] if idx in unresolved)
+        current = min(idx for idx in deps[current] if idx in unresolved)
     cycle = path[seen[current] :]
-    names = [steps[idx].name for idx in cycle]
-    return [*names, steps[current].name]
+    cycle.append(current)
+    cycle.reverse()
+    return [steps[idx].name for idx in cycle]
 
 
 def dependency_edges(

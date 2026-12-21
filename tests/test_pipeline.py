@@ -1,3 +1,4 @@
+import pytest
 from conftest import Ctx
 
 from masoora import (
@@ -146,6 +147,98 @@ def test_cycle_detected_at_build() -> None:
         assert "->" in str(exc)
     else:  # pragma: no cover
         raise AssertionError("expected PipelineCycleError")
+
+
+def test_cycle_with_acyclic_branch_raises_cycle_error() -> None:
+    def read_r(ctx: Ctx) -> int:
+        return 1
+
+    def ok_step(ctx: Ctx, r: int) -> int:
+        return r
+
+    def step_a(ctx: Ctx, b: int) -> int:
+        return b
+
+    def step_b(ctx: Ctx, a: int) -> int:
+        return a
+
+    builder = (
+        PipelineBuilder[Ctx]()
+        .with_read_step(read_r, output="r")
+        .with_transform_step(ok_step, inputs=["r"], output="ok")
+        .with_transform_step(step_a, inputs=["b"], output="a")
+        .with_transform_step(step_b, inputs=["a"], output="b")
+    )
+    with pytest.raises(PipelineCycleError) as exc:
+        builder.build()
+    assert exc.value.cycle == ["step_a", "step_b", "step_a"]
+
+
+def test_three_step_cycle_reports_forward_dependency_order() -> None:
+    def read_r(ctx: Ctx) -> int:
+        return 1
+
+    def ok_step(ctx: Ctx, r: int) -> int:
+        return r
+
+    def step_a(ctx: Ctx, c: int) -> int:
+        return c
+
+    def step_b(ctx: Ctx, a: int) -> int:
+        return a
+
+    def step_c(ctx: Ctx, b: int) -> int:
+        return b
+
+    builder = (
+        PipelineBuilder[Ctx]()
+        .with_read_step(read_r, output="r")
+        .with_transform_step(ok_step, inputs=["r"], output="ok")
+        .with_transform_step(step_a, inputs=["c"], output="a")
+        .with_transform_step(step_b, inputs=["a"], output="b")
+        .with_transform_step(step_c, inputs=["b"], output="c")
+    )
+    with pytest.raises(PipelineCycleError) as exc:
+        builder.build()
+    assert exc.value.cycle == ["step_a", "step_b", "step_c", "step_a"]
+    assert "step_a -> step_b -> step_c -> step_a" in str(exc.value)
+
+
+def test_self_cycle_raises_cycle_error() -> None:
+    def step_a(ctx: Ctx, a: int) -> int:
+        return a
+
+    builder = PipelineBuilder[Ctx]().with_transform_step(step_a, inputs=["a"], output="a")
+    with pytest.raises(PipelineCycleError) as exc:
+        builder.build()
+    assert exc.value.cycle == ["step_a", "step_a"]
+    assert "step_a -> step_a" in str(exc.value)
+
+
+def test_cycle_excludes_downstream_steps_outside_cycle() -> None:
+    def downstream(ctx: Ctx, b: int) -> int:
+        return b
+
+    def step_a(ctx: Ctx, c: int) -> int:
+        return c
+
+    def step_b(ctx: Ctx, a: int) -> int:
+        return a
+
+    def step_c(ctx: Ctx, b: int) -> int:
+        return b
+
+    builder = (
+        PipelineBuilder[Ctx]()
+        .with_transform_step(downstream, inputs=["b"], output="out")
+        .with_transform_step(step_a, inputs=["c"], output="a")
+        .with_transform_step(step_b, inputs=["a"], output="b")
+        .with_transform_step(step_c, inputs=["b"], output="c")
+    )
+    with pytest.raises(PipelineCycleError) as exc:
+        builder.build()
+    assert exc.value.cycle == ["step_b", "step_c", "step_a", "step_b"]
+    assert "downstream" not in exc.value.cycle
 
 
 def test_context_is_pydantic_validated() -> None:
