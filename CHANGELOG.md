@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - Unreleased
+
+### Fixed
+
+- `PipelineBuilder.build()` no longer crashes with `StopIteration` when a
+  pipeline combines an acyclic branch with a dependency cycle, and
+  `PipelineCycleError.cycle` now lists step names in forward dependency order.
+
 ## [0.4.0] - Unreleased
 
 ### Added
@@ -39,9 +47,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `PipelineBuilder.build()` no longer crashes with `StopIteration` when a
-  pipeline combines an acyclic branch with a dependency cycle, and
-  `PipelineCycleError.cycle` now lists step names in forward dependency order.
 - The Orchestrators page used `Pipeline[...]` without importing it.
 
 ## [0.3.0] - 2026-08-15
@@ -162,7 +167,8 @@ Initial release.
   `PipelineCycleError`, `StepExecutionError`.
 - `py.typed` marker — the package ships inline type information.
 
-[Unreleased]: https://github.com/ahmedtilal/masoora/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/ahmedtilal/masoora/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/ahmedtilal/masoora/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/ahmedtilal/masoora/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ahmedtilal/masoora/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ahmedtilal/masoora/compare/v0.1.4...v0.2.0
