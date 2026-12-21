@@ -1,3 +1,5 @@
+from collections.abc import Callable, Sequence
+
 import pytest
 from conftest import Ctx
 
@@ -149,55 +151,37 @@ def test_cycle_detected_at_build() -> None:
         raise AssertionError("expected PipelineCycleError")
 
 
-def test_cycle_with_acyclic_branch_raises_cycle_error() -> None:
-    def read_r(ctx: Ctx) -> int:
-        return 1
+def _named_step(name: str) -> Callable[[Ctx, int], int]:
+    def step(ctx: Ctx, value: int) -> int:
+        return value
 
-    def ok_step(ctx: Ctx, r: int) -> int:
-        return r
+    step.__name__ = name
+    return step
 
-    def step_a(ctx: Ctx, b: int) -> int:
-        return b
 
-    def step_b(ctx: Ctx, a: int) -> int:
-        return a
-
-    builder = (
-        PipelineBuilder[Ctx]()
-        .with_read_step(read_r, output="r")
-        .with_transform_step(ok_step, inputs=["r"], output="ok")
-        .with_transform_step(step_a, inputs=["b"], output="a")
-        .with_transform_step(step_b, inputs=["a"], output="b")
+def _with_acyclic_branch(builder: PipelineBuilder[Ctx]) -> PipelineBuilder[Ctx]:
+    return builder.with_read_step(lambda ctx: 1, output="r").with_transform_step(
+        _named_step("ok_step"), inputs=["r"], output="ok"
     )
+
+
+def _with_cycle(builder: PipelineBuilder[Ctx], keys: Sequence[str]) -> PipelineBuilder[Ctx]:
+    for idx, output in enumerate(keys):
+        builder.with_transform_step(
+            _named_step(f"step_{output}"), inputs=[keys[idx - 1]], output=output
+        )
+    return builder
+
+
+def test_cycle_with_acyclic_branch_raises_cycle_error() -> None:
+    builder = _with_cycle(_with_acyclic_branch(PipelineBuilder[Ctx]()), ["a", "b"])
     with pytest.raises(PipelineCycleError) as exc:
         builder.build()
     assert exc.value.cycle == ["step_a", "step_b", "step_a"]
 
 
 def test_three_step_cycle_reports_forward_dependency_order() -> None:
-    def read_r(ctx: Ctx) -> int:
-        return 1
-
-    def ok_step(ctx: Ctx, r: int) -> int:
-        return r
-
-    def step_a(ctx: Ctx, c: int) -> int:
-        return c
-
-    def step_b(ctx: Ctx, a: int) -> int:
-        return a
-
-    def step_c(ctx: Ctx, b: int) -> int:
-        return b
-
-    builder = (
-        PipelineBuilder[Ctx]()
-        .with_read_step(read_r, output="r")
-        .with_transform_step(ok_step, inputs=["r"], output="ok")
-        .with_transform_step(step_a, inputs=["c"], output="a")
-        .with_transform_step(step_b, inputs=["a"], output="b")
-        .with_transform_step(step_c, inputs=["b"], output="c")
-    )
+    builder = _with_cycle(_with_acyclic_branch(PipelineBuilder[Ctx]()), ["a", "b", "c"])
     with pytest.raises(PipelineCycleError) as exc:
         builder.build()
     assert exc.value.cycle == ["step_a", "step_b", "step_c", "step_a"]
@@ -205,10 +189,7 @@ def test_three_step_cycle_reports_forward_dependency_order() -> None:
 
 
 def test_self_cycle_raises_cycle_error() -> None:
-    def step_a(ctx: Ctx, a: int) -> int:
-        return a
-
-    builder = PipelineBuilder[Ctx]().with_transform_step(step_a, inputs=["a"], output="a")
+    builder = _with_cycle(PipelineBuilder[Ctx](), ["a"])
     with pytest.raises(PipelineCycleError) as exc:
         builder.build()
     assert exc.value.cycle == ["step_a", "step_a"]
@@ -216,24 +197,11 @@ def test_self_cycle_raises_cycle_error() -> None:
 
 
 def test_cycle_excludes_downstream_steps_outside_cycle() -> None:
-    def downstream(ctx: Ctx, b: int) -> int:
-        return b
-
-    def step_a(ctx: Ctx, c: int) -> int:
-        return c
-
-    def step_b(ctx: Ctx, a: int) -> int:
-        return a
-
-    def step_c(ctx: Ctx, b: int) -> int:
-        return b
-
-    builder = (
-        PipelineBuilder[Ctx]()
-        .with_transform_step(downstream, inputs=["b"], output="out")
-        .with_transform_step(step_a, inputs=["c"], output="a")
-        .with_transform_step(step_b, inputs=["a"], output="b")
-        .with_transform_step(step_c, inputs=["b"], output="c")
+    builder = _with_cycle(
+        PipelineBuilder[Ctx]().with_transform_step(
+            _named_step("downstream"), inputs=["b"], output="out"
+        ),
+        ["a", "b", "c"],
     )
     with pytest.raises(PipelineCycleError) as exc:
         builder.build()
